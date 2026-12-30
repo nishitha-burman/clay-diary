@@ -1,8 +1,14 @@
 import { uid, photoIds, validPiece } from './diary.js'
 
 let db
-export async function openDiary() {
-  const r = indexedDB.open('clay-diary',1)
+export let sampleMode = ''
+export async function openDiary(mode = '') {
+  // The demo bootstrap selects a separate database before loading the app.
+  if (db) return
+  if (!['','tour','explore'].includes(mode)) throw Error('Unknown diary mode.')
+  sampleMode = mode
+  const name = mode ? 'clay-diary-sample-' + mode : 'clay-diary'
+  const r = indexedDB.open(name,1)
   r.onupgradeneeded = () => {
     for (const key of ['pieces','photos','thumbs','alerts']) r.result.createObjectStore(key)
   }

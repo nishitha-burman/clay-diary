@@ -29,7 +29,7 @@ const photo = (id,alt='',full=false) => id ?
 const lookup = id => pieces.find(p=>p.id===id)
 let pieces=[], view=0, filter=-1, search='', searchOpen=false, busy=false, timer, undo, draft
 let recipeFrom='', favoritesOnly=false, current='', currentScreen=''
-const sync = 'BroadcastChannel' in window ? new BroadcastChannel('clay-diary') : null
+const sync = 'BroadcastChannel' in window ? new BroadcastChannel('clay-diary'+db.sampleMode) : null
 const images = new Map()
 const observer = new IntersectionObserver(entries=>{
   for (const {target:img,isIntersecting} of entries) {
@@ -290,6 +290,7 @@ async function restorePiece(p) {
   toast('Restored '+p.title)
 }
 async function checkReminders() {
+  if (db.sampleMode) return
   if (localStorage.getItem('alerts')!=='yes' || !('Notification' in window) || Notification.permission!=='granted') return
   for (const p of pieces.filter(p=>notifyTonight(p))) {
     if (!await db.claimAlert(p)) continue
@@ -327,12 +328,14 @@ async function start() {
     pendingReload=true
     toast('Diary changed in another tab. Close this panel to refresh.')
   } }
+  if (db.sampleMode) return
   if ('serviceWorker' in navigator) {
     try { await navigator.serviceWorker?.register('./sw.js') }
     catch { /* The diary still works when the browser disables offline caching. */ }
   }
 }
-start().catch(err=>{main.textContent='Can’t open local storage. Check your browser’s site data permissions.';console.error(err)})
+export const ready=start()
+ready.catch(err=>{main.textContent='Can’t open local storage. Check your browser’s site data permissions.';console.error(err)})
 
 function field(label,control) { return `<label class="field"><span>${label}</span>${control}</label>` }
 const textField = (value='',placeholder='e.g. Daisy mug')=>`<input name="title" autocomplete="off" maxlength="100" placeholder="${placeholder}" value="${esc(value)}" required pattern=".*\\S.*">`
@@ -614,6 +617,11 @@ function download(blob,name) {
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
 function settings() {
+  if (db.sampleMode) {
+    const life = db.sampleMode==='tour' ? 'Replaying or reloading the tour starts fresh.' : 'Your practice edits stay in Explore in this browser.'
+    return sheet('Sample diary',`<h3>Just for practice</h3><p class="intro">${life}</p>
+      <p class="hint">Your personal diary is separate. Save real photos, backups and browser alerts there.</p>`,'','settings')
+  }
   const enabled=localStorage.getItem('alerts')==='yes' && 'Notification' in window && Notification.permission==='granted'
   sheet('Settings & backups',`<h3>My diary</h3>
     <p class="intro">${pieces.length} ${pieces.length===1?'piece':'pieces'} · ${pieces.flatMap(photoIds).length} photos</p>
@@ -689,6 +697,7 @@ async function extra(action,id,p) {
       return
     }
     case 'notify':{
+      if (db.sampleMode) return
       if (localStorage.getItem('alerts')==='yes' && Notification.permission==='granted') localStorage.removeItem('alerts')
       else if (await Notification.requestPermission()==='granted') {
         localStorage.setItem('alerts','yes')

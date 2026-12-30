@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+*.log
+*.clay
+*.ics
+*.local
+*.tmp
+.env*
+data/
+backups/
+coverage/
+test-results/
+playwright-report/

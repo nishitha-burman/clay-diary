@@ -1,0 +1,9 @@
+{
+ "name":"Clay Diary",
+ "short_name":"Clay Diary",
+ "display":"standalone",
+ "start_url":"./",
+ "background_color":"#fffaf0",
+ "theme_color":"#ffe5df",
+ "icons":[{"src":"mug.svg","sizes":"any","type":"image/svg+xml"}]
+}

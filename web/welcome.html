@@ -1,0 +1,32 @@
+  <section class="welcome" aria-label="Welcome to Clay Diary">
+    <div class="introArt">
+      <img width="490" height="264" src="shelf.svg" alt="A smiling mug, flower vase and bowl">
+      <p>Keep photos, trim checks and glaze recipes together, from wheel to shelf.</p>
+    </div>
+    <div class="choices">
+      <section class="slip">
+        <h2><svg width="27" height="29" viewBox="0 0 28 30" fill="#ffda69" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path fill="none" d="M7 15V9C7 0 21 0 21 9v6"/><rect x="3" y="12" width="22" height="16" rx="5"/><path d="M14 19v3"/><circle cx="14" cy="19" r="1"/></svg> My private diary</h2>
+        <p id="hint">Sign in or create an account to sync your pieces and photos across devices.</p>
+        <form id="login" hidden>
+          <label class="field"><span>Email address</span><input type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required></label>
+          <label class="field" hidden><span>Email code</span><input type="text" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{4,12}" disabled></label>
+          <button class="btn primary wide">Send sign-in email</button>
+          <button class="btn link wide" type="button" hidden>Change email or resend</button>
+        </form>
+        <div id="help" hidden><a class="btn soft wide" href="/">Retry</a><button class="btn link wide" type="button">Sign out</button></div>
+        <p id="feedback" role="status">Opening…</p>
+        <noscript>Please enable JavaScript to use Clay Diary.</noscript>
+      </section>
+      <h3>Try a sample diary</h3>
+      <div class="modes">
+        <a class="btn" href="/tour"><svg width="26" height="26" viewBox="0 0 26 26" fill="#fffaf0" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4Q6 2 9 4L22 12Q24 13 22 15L9 23Q6 24 6 22Z"/></svg><span>Watch tour<small>36 seconds</small></span></a>
+        <a class="btn soft" href="/explore"><svg width="28" height="28" viewBox="0 0 28 28" fill="#fffaf0" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m19 19 6 6M9 12h6m-3-3v6"/></svg><span>Explore<small>At your pace</small></span></a>
+      </div>
+      <small>No sign-in needed. Practice edits stay here.</small>
+    </div>
+  </section>
+  <div id="account" hidden>
+    <span role="status">Private diary</span>
+    <button type="button" id="refresh">Refresh</button>
+    <button type="button" id="signout">Sign out</button>
+  </div>

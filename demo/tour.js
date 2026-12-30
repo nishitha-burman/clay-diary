@@ -1,7 +1,9 @@
 import { prepareSamples } from './samples.js'
 
 const params = new URLSearchParams(location.search)
-const guided = params.has('tour') && !params.has('explore')
+const route=document.body.dataset.sample
+const guided = route ? route==='tour' : params.has('tour') && !params.has('explore')
+const hosted=document.body.hasAttribute('data-hosted')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const modal = document.querySelector('dialog')
 const bar = document.createElement('div')
@@ -9,6 +11,21 @@ bar.id = 'tour'
 bar.innerHTML = '<strong>Sample diary</strong><span role="status">Setting up…</span><button type="button" disabled>Stop</button>'
 const label = bar.querySelector('span')
 const control = bar.querySelector('button')
+if (hosted) bar.insertAdjacentHTML('afterbegin','<a href="/">Home</a>')
+if (guided) bar.insertAdjacentHTML('beforeend','<a href="'+(hosted?'/explore':'./?explore')+'">Explore</a>')
+else {
+  const reset=document.createElement('button')
+  reset.textContent='Reset'
+  reset.onclick=async()=>{
+    if (!ready || !confirm('Reset Explore? This removes the practice edits and photos in this browser.')) return
+    reset.disabled=true
+    try {
+      await prepareSamples('explore',true)
+      location.reload()
+    } catch { label.textContent='Reset failed'; reset.disabled=false }
+  }
+  bar.append(reset)
+}
 let running = guided
 let ready = false
 
@@ -25,7 +42,7 @@ function stop(done=false) {
   running=false
   document.querySelectorAll('.tapped').forEach(el=>el.classList.remove('tapped'))
   host()
-  label.textContent = done ? 'Your turn!' : 'Explore freely'
+  label.textContent = done ? 'Your turn!' : guided?'Tour paused':'Explore'
   control.textContent = guided ? 'Replay' : 'Play tour'
   control.disabled = !ready
 }
@@ -37,7 +54,7 @@ for (const name of ['pointerdown','keydown','wheel','touchstart']) {
 }
 control.onclick = () => {
   if (running) stop()
-  else location.assign('./?tour')
+  else location.assign(hosted?'/tour':'./?tour')
 }
 
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms))
@@ -67,12 +84,12 @@ async function tap(target,text) {
 async function run() {
   if (!running) return stop()
   label.textContent='1 / 5 · Trim check'
-  await delay(3300)
+  await delay(3900)
   if (!await tap(tile('Daisy mug'),'2 / 5 · Piece history')) return
   await delay(2400)
   if (!running) return
   center(modal.querySelector('.timeline'))
-  await delay(4300)
+  await delay(4750)
   if (!await tap('dialog [data-act="close"]','3 / 5 · Finished pieces')) return
   if (!await tap('[data-act="view:1"]','3 / 5 · Finished pieces')) return
   await delay(2300)
@@ -85,7 +102,7 @@ async function run() {
   if (!await tap('[data-act="view:2"]','5 / 5 · What I learned')) return
   await delay(1800)
   if (!await tap(tile('Olive bud vase'),'5 / 5 · What I learned')) return
-  await delay(4100)
+  await delay(4700)
   if (!await tap('dialog [data-act="close"]','Back to the shelf')) return
   if (!await tap('[data-act="view:0"]','Your turn!')) return
   stop(true)

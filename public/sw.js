@@ -1,4 +1,4 @@
-const cacheName = 'clay-diary-v5'
+const cacheName = 'clay-diary-v6'
 const shell = ['./','./style.css','./app.js','./art.js','./storage.js','./diary.js',
   './diary.webmanifest','./shelf.svg','./mug.svg','./fonts/dynapuff.woff2','./fonts/nunito.woff2']
 self.addEventListener('install', e => e.waitUntil(

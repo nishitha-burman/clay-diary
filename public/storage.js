@@ -2,9 +2,15 @@ import { uid, photoIds, validPiece } from './diary.js'
 
 let db
 export let sampleMode = ''
+export let account
+export function connect(driver) {
+  if (db || account) throw Error('This diary is already open.')
+  account = driver
+}
 export async function openDiary(mode = '') {
   // The demo bootstrap selects a separate database before loading the app.
-  if (db) return
+  if (db || account) return
+  if (!mode && document.body.hasAttribute('data-hosted')) throw Error('Sign in to open a diary.')
   if (!['','tour','explore'].includes(mode)) throw Error('Unknown diary mode.')
   sampleMode = mode
   const name = mode ? 'clay-diary-sample-' + mode : 'clay-diary'
@@ -27,8 +33,9 @@ function complete(t) {
     t.onabort = () => reject(t.error || Error('This piece changed in another tab. Reload the diary before editing.'))
   })
 }
-export const list = () => result(db.transaction('pieces').objectStore('pieces').getAll())
+export const list = () => account ? account.list() : result(db.transaction('pieces').objectStore('pieces').getAll())
 export const image = (id, full) => {
+  if (account) return account.image(id,full)
   const store = full ? 'photos' : 'thumbs'
   return result(db.transaction(store).objectStore(store).get(id))
 }
@@ -36,6 +43,7 @@ export const image = (id, full) => {
 // Update metadata and only changed images in one transaction, even for a batch.
 export async function save(pieces, assets = [], previous = null, replace = false) {
   if (!pieces.every(validPiece)) throw Error('Check the dates, title and glaze layers before saving.')
+  if (account) return account.save(pieces,assets,previous,replace)
   const t = db.transaction(['pieces','photos','thumbs','alerts'],'readwrite')
   const done = complete(t)
   const entries = t.objectStore('pieces')
@@ -122,12 +130,15 @@ export async function processPhoto(file) {
 // The file is a short header, a UTF-8 index and raw JPEGs. Blob slices keep
 // large libraries out of base64 strings. Thumbnails are regenerated on restore.
 const magic = 'CLAY01\n'
-export async function backup() {
+async function localSnapshot() {
   const t = db.transaction(['pieces','photos'])
-  const [pieces,keys,photos] = await Promise.all([
+  return Promise.all([
     result(t.objectStore('pieces').getAll()), result(t.objectStore('photos').getAllKeys()),
     result(t.objectStore('photos').getAll())
   ])
+}
+export async function backup() {
+  const [pieces,keys,photos] = await (account ? account.snapshot() : localSnapshot())
   const files = keys.map((id,i) => [id,photos[i].size])
   const index = new Blob([JSON.stringify({pieces,files})])
   return new Blob([magic,String(index.size).padStart(10,'0'),index,...photos],{type:'application/octet-stream'})

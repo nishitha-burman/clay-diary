@@ -29,7 +29,9 @@ const photo = (id,alt='',full=false) => id ?
 const lookup = id => pieces.find(p=>p.id===id)
 let pieces=[], view=0, filter=-1, search='', searchOpen=false, busy=false, timer, undo, draft
 let recipeFrom='', favoritesOnly=false, current='', currentScreen=''
-const sync = 'BroadcastChannel' in window ? new BroadcastChannel('clay-diary'+db.sampleMode) : null
+const cloud=db.account
+const sync = 'BroadcastChannel' in window ? new BroadcastChannel('clay-diary'+(cloud?.id || db.sampleMode)) : null
+let writing=false
 const images = new Map()
 const observer = new IntersectionObserver(entries=>{
   for (const {target:img,isIntersecting} of entries) {
@@ -57,7 +59,15 @@ function toast(text,action='',label='',art='') {
   timer = setTimeout(dismiss,action?11000:4500)
 }
 function report(err) {
-  console.error(err)
+  if (!cloud) console.error(err)
+  if (cloud && err.status===409) {
+    if (modal.open) pendingReload=true
+    else {
+      refresh(false).then(()=>toast('This shelf changed. Review the latest version before editing.'))
+        .catch(()=>toast('This shelf changed. Reconnect and refresh before editing.'))
+      return
+    }
+  }
   const message = err?.name==='QuotaExceededError'?'Storage full. Back up and free space before retrying.':err.message || 'Could not save changes.'
   if (modal.open) {
     $('#error').textContent = message
@@ -77,7 +87,7 @@ function sheet(title,contents,back='',kind='') {
   hydrate()
 }
 function close() {
-  if (busy) return
+  if (busy || writing) return
   clearDraft()
   currentScreen=''
   modal.close()
@@ -85,7 +95,7 @@ function close() {
   modal.replaceChildren()
   if (pendingReload) {
     pendingReload=false
-    reload().catch(report)
+    refresh().catch(report)
   }
   hydrate()
 }
@@ -152,10 +162,27 @@ async function reload() {
   pieces = (await db.list()).sort((a,b)=>b.created-a.created)
   render()
 }
+async function refresh(retryPhotos=true) {
+  if (modal.open || busy || writing) { pendingReload=true; return }
+  if (!cloud) return reload()
+  const result=await cloud.refresh(()=>!modal.open && !busy && !writing)
+  if (result==='later') { pendingReload=true; return }
+  if (!result) return
+  if (result==='changed') {
+    dismiss()
+    await reload()
+  } else if (retryPhotos) hydrate()
+}
+async function save(...args) {
+  writing=true
+  try {
+    await db.save(...args)
+    await reload()
+    sync?.postMessage('changed')
+  } finally { writing=false }
+}
 async function persist(next, old, assets=[]) {
-  await db.save(next?[next]:[],assets,old)
-  await reload()
-  sync?.postMessage('changed')
+  await save(next?[next]:[],assets,old)
 }
 function timelineRow(p,key) {
   const e=p.history[key]
@@ -244,13 +271,14 @@ async function action(cmd) {
 }
 document.addEventListener('click', e=>{
   const b=e.target.closest('[data-act]')
-  if (!b || busy) return
+  if (!b || busy || writing) return
   action(b.dataset.act).catch(report)
 })
 document.addEventListener('change', e=>{
   const el=e.target
   if (el.id==='filter') { filter=+el.value; render() }
   if (el.dataset.trim) {
+    if (writing) { el.checked=false; return }
     el.disabled=true
     move(lookup(el.dataset.trim)).catch(err=>{render();report(err)})
   }
@@ -290,7 +318,7 @@ async function restorePiece(p) {
   toast('Restored '+p.title)
 }
 async function checkReminders() {
-  if (db.sampleMode) return
+  if (db.sampleMode || cloud) return
   if (localStorage.getItem('alerts')!=='yes' || !('Notification' in window) || Notification.permission!=='granted') return
   for (const p of pieces.filter(p=>notifyTonight(p))) {
     if (!await db.claimAlert(p)) continue
@@ -322,20 +350,27 @@ async function start() {
   tick()
   setInterval(tick,20000)
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && !modal.open && !searchOpen) reload().then(tick).catch(report)
+    if (!document.hidden && (cloud || (!modal.open && !searchOpen))) refresh().then(tick).catch(report)
   })
-  if (sync) sync.onmessage=()=>{ if (!modal.open) reload().catch(report); else {
+  if (sync) sync.onmessage=()=>{ if (!modal.open) refresh().catch(report); else {
     pendingReload=true
     toast('Diary changed in another tab. Close this panel to refresh.')
   } }
   if (db.sampleMode) return
+  if (cloud) {
+    const update=()=>refresh().catch(report)
+    $('#refresh').onclick=update
+    window.addEventListener('online',update)
+    window.addEventListener('focus',update)
+    return
+  }
   if ('serviceWorker' in navigator) {
     try { await navigator.serviceWorker?.register('./sw.js') }
     catch { /* The diary still works when the browser disables offline caching. */ }
   }
 }
 export const ready=start()
-ready.catch(err=>{main.textContent='Can’t open local storage. Check your browser’s site data permissions.';console.error(err)})
+ready.catch(err=>{if (!cloud) {main.textContent='Can’t open local storage. Check your browser’s site data permissions.';console.error(err)}})
 
 function field(label,control) { return `<label class="field"><span>${label}</span>${control}</label>` }
 const textField = (value='',placeholder='e.g. Daisy mug')=>`<input name="title" autocomplete="off" maxlength="100" placeholder="${placeholder}" value="${esc(value)}" required pattern=".*\\S.*">`
@@ -472,9 +507,7 @@ function newPiece() {
       photos:draft.items[i]?[draft.items[i].id]:[],cover:+f.get('cover'),check:f.get('check')}))
     const now=Date.now()
     entries.forEach((p,i)=>p.created=now-i)
-    await db.save(entries,draft.items.map(item=>item.asset))
-    await reload()
-    sync?.postMessage('changed')
+    await save(entries,draft.items.map(item=>item.asset))
     return ()=>{
       go(group(entries[0]))
       toast(entries.length>1?entries.length+' pieces added':entries[0].title+' added','new','Add another')
@@ -622,42 +655,44 @@ function settings() {
     return sheet('Sample diary',`<h3>Just for practice</h3><p class="intro">${life}</p>
       <p class="hint">Your personal diary is separate. Save real photos, backups and browser alerts there.</p>`,'','settings')
   }
-  const enabled=localStorage.getItem('alerts')==='yes' && 'Notification' in window && Notification.permission==='granted'
+  const enabled=!cloud && localStorage.getItem('alerts')==='yes' && 'Notification' in window && Notification.permission==='granted'
   sheet('Settings & backups',`<h3>My diary</h3>
-    <p class="intro">${pieces.length} ${pieces.length===1?'piece':'pieces'} · ${pieces.flatMap(photoIds).length} photos</p>
-    <p class="sub">Saved only in this browser on this device. Clearing site data can erase your diary. Keep regular backups somewhere safe.</p>
+    ${cloud?`<p>Signed in as <strong>${esc(cloud.email)}</strong></p>`:''}
+    <p class="intro">${count(pieces,'piece')} · ${count(pieces.flatMap(photoIds),'photo')}</p>
+    <p class="sub">${cloud?'Saved to your private account while online. Refresh to see edits from another device. Keep a backup before restoring. Limit of 500 pieces and 24 MiB of photos including previews.':'Saved only in this browser on this device. Clearing site data can erase your diary. Keep regular backups somewhere safe.'}</p>
     <div class="stack">
     ${button('export','Download backup','download','primary wide',pieces.length?'':'disabled')}
     ${button('import','Restore from file','upload','wide')}
     <input type="file" id="backupFile" hidden><small id="reading" role="status"></small>
     </div>
-    <p id="storage" class="sub"></p>
+    ${cloud?`<p class="sub">Use Reschedule on a piece to download a calendar alert. Browser alerts are available in the local app.</p>
+    ${button('signout','Sign out of this browser','','link wide')}`:`<p id="storage" class="sub"></p>
     <section class="block"><h3>Trim &amp; Carve reminders</h3>
     <p class="intro">Needs Attention starts at 6 pm local time the evening before your check. Missed checks stay until you act.</p>
     <p class="sub">Optional browser alerts run once that evening while the diary is open and awake. For a closed app, open a piece and choose Reschedule to download a calendar alert instead.</p>
     <div class="stack">${button('notify',enabled?'Turn alerts off':'Turn on browser alerts','clock','soft wide',!('Notification' in window)?'disabled':'')}
-    <small id="permission">${!('Notification' in window)?'This browser doesn’t support notifications.':Notification.permission==='denied'?'Notifications are blocked in your browser settings.':enabled?'Browser alerts are on.':''}</small></div></section>`,'','settings')
+    <small id="permission">${!('Notification' in window)?'This browser doesn’t support notifications.':Notification.permission==='denied'?'Notifications are blocked in your browser settings.':enabled?'Browser alerts are on.':''}</small></div></section>`}`,'','settings')
   $('#backupFile').onchange=e=>restoreBackup(e.target.files[0]).catch(report)
+  if (cloud) return
   const status=$('#storage')
   navigator.storage?.persisted?.().then(yes=>{
     status.textContent=yes?'The browser has granted persistent storage. Backups are still important.':'This browser may remove local data under storage pressure.'
     if(!yes && navigator.storage?.persist) status.insertAdjacentHTML('beforeend',button('persist','Request persistent storage','','link'))
   }).catch(()=>{})
 }
+const count=(items,unit)=>items.length+' '+unit+(items.length===1?'':'s')
 async function restoreBackup(file) {
   if (!file) return
   busy=true
   $('#reading').textContent='Checking backup…'
   try {
     const backup=await db.readBackup(file,(n,total)=>$('#reading').textContent='Checking photo '+n+' of '+total+'…')
-    sheet('Replace this diary?',`<form><p>Restore <strong>${backup.pieces.length} pieces and ${backup.assets.length} photos</strong> from ${esc(file.name)}?</p>
-      <p class="hint">This replaces all ${pieces.length} current pieces in this browser. Download your current diary first if you want to keep it.</p>
+    sheet('Replace this diary?',`<form><p>Restore <strong>${count(backup.pieces,'piece')} and ${count(backup.assets,'photo')}</strong> from ${esc(file.name)}?</p>
+      <p class="hint">This ${cloud?'uploads the backup and replaces the diary for '+esc(cloud.email)+' on every device':'replaces the current diary in this browser'}. ${pieces.length?'Download your current diary first if you want to keep it.':''}</p>
       ${pieces.length?button('export','Download current diary','download','wide'):''}
       ${saveButton('Replace and restore')}</form>`,'settings')
     submit(async()=>{
-      await db.save(backup.pieces,backup.assets,null,true)
-      await reload()
-      sync?.postMessage('changed')
+      await save(backup.pieces,backup.assets,null,true)
       return ()=>{go(0);toast('Diary restored')}
     })
   } finally {
@@ -689,7 +724,20 @@ async function extra(action,id,p) {
       if (!validCheck(next.check,p.history[0].date) || evening(next.check)<=new Date()) throw Error('Select a check with a future reminder.')
       return download(new Blob([calendar(next)],{type:'text/calendar;charset=utf-8'}),'trim-'+next.check.slice(0,10)+'.ics')
     }
-    case 'export':return download(await db.backup(),'clay-diary-'+day()+'.clay')
+    case 'signout':return cloud.signOut()
+    case 'export':{
+      busy=true
+      const el=$('[data-act=export]')
+      el.disabled=true
+      el.textContent='Preparing backup…'
+      try { download(await db.backup(),'clay-diary-'+day()+'.clay') }
+      finally {
+        busy=false
+        el.disabled=false
+        el.textContent=$('#backupFile')?'Download backup':'Download current diary'
+      }
+      return
+    }
     case 'import':return $('#backupFile').click()
     case 'persist': {
       const granted=await navigator.storage.persist()

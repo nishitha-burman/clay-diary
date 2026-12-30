@@ -32,11 +32,11 @@ async function loadImage({image}) {
   return {id:uid(),full,thumb:full}
 }
 
-export async function prepareSamples(mode) {
+export async function prepareSamples(mode,reset=false) {
   if (mode!=='tour' && mode!=='explore') throw Error('Choose a sample mode.')
   await db.openDiary(mode)
   if (db.sampleMode!==mode) throw Error('Expected a dedicated sample diary.')
-  if (mode==='explore' && (await db.list()).length) return
+  if (mode==='explore' && !reset && (await db.list()).length) return
   const assets = await Promise.all(samples.map(loadImage))
   const now = Date.now()
   const pieces = samples.map(({title,stage,start,notes=[],glazes,lesson,favorite},i)=>{
@@ -49,6 +49,5 @@ export async function prepareSamples(mode) {
     if (lesson) p.broken=event(date(0),lesson)
     return p
   })
-  // Only the disposable tour database is reset on every visit.
-  await db.save(pieces,assets,null,mode==='tour')
+  await db.save(pieces,assets,null,true)
 }

@@ -2,10 +2,12 @@
 
 A photo journal for potters. Track each piece from the wheel to the final firing, plan your next studio visit and remember which glaze layers made a favorite mug.
 
-The web edition opens with three choices. Watch the guided **Tour**, **Explore** six sample pieces or sign in to a private shelf. The sample buttons work without an account. The private pilot needs a configured Supabase project and email delivery.
+**[Open Clay Diary](https://clay-diary.vercel.app/)** · **[Watch the 36-second tour](https://clay-diary.vercel.app/tour)** · **[Explore the sample diary](https://clay-diary.vercel.app/explore)**
+
+Tour and Explore are public. Try editing the six sample pieces, then use **Reset** in Explore to start over. Your practice edits stay in that browser. Private sync is a personal pilot with limited email access.
 
 <p align="center">
-  <img src="docs/welcome.png" width="780" alt="Clay Diary notebook with an illustrated pottery shelf, email sign-in, Watch tour and Explore">
+  <a href="https://clay-diary.vercel.app/"><img src="docs/welcome.png" width="780" alt="Open Clay Diary, with email sign-in, Watch tour and Explore"></a>
 </p>
 
 ## Run locally
@@ -62,7 +64,6 @@ Use **Settings → Download backup** regularly and before moving browsers or dev
 **Local app only.** Data lives in IndexedDB for the exact browser, profile and origin, including the port. Clearing site data, private browsing or storage eviction can erase it. You can request persistent storage in Settings. After a successful first load, a service worker caches the app for offline use where supported. For code updates bump the cache version in `public/sw.js` and reload after the new worker installs.
 
 Browser alerts are opt-in in the local app. They require the page to be open and awake during the reminder evening. For a closed app use **Reschedule → Download calendar alert**, import the file and allow calendar notifications. Calendar apps control alert delivery. Remove old imported events manually if a check moves or is canceled. To avoid duplicate alerts choose one notification method.
-
 
 ## Host your own personal pilot
 
